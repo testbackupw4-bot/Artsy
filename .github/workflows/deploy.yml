@@ -3,10 +3,6 @@ name: Deploy ARTSY to GitHub Pages
 on:
   push:
     branches: [main]
-    paths:
-      - 'artsy.part1'
-      - 'artsy.part2'
-      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +18,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Set up Node.js
@@ -30,8 +26,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Reassemble source ZIP
-        run: cat artsy.part1 artsy.part2 > artsy-source.zip
+      - name: Reassemble source ZIP from the two uploaded files
+        run: |
+          test -s artsy.part1
+          test -s artsy.part2
+          cat artsy.part1 artsy.part2 > artsy-source.zip
+          unzip -tq artsy-source.zip
 
       - name: Extract source
         run: mkdir app && unzip -q artsy-source.zip -d app
@@ -50,11 +50,11 @@ jobs:
           path: app/build
 
   deploy:
+    needs: build
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
