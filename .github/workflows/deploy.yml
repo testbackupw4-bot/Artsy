@@ -3,6 +3,10 @@ name: Deploy ARTSY to GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - 'artsy.part1'
+      - 'artsy.part2'
+      - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
 permissions:
@@ -36,13 +40,29 @@ jobs:
       - name: Extract source
         run: mkdir app && unzip -q artsy-source.zip -d app
 
-      - name: Install dependencies
+      - name: Install dependencies and build site
         working-directory: app
-        run: npm install
+        run: |
+          # Vite 8 requires esbuild 0.27/0.28; the project ZIP specified 0.25.
+          npm pkg set 'devDependencies.esbuild=^0.28.2'
+          npm install
 
-      - name: Build site
-        working-directory: app
-        run: npm run build
+          # GitHub project Pages is served from /<repository-name>/.
+          export BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          base = os.environ['BASE_PATH']
+          for path in Path('src').rglob('*'):
+              if path.is_file() and path.suffix in {'.ts', '.tsx', '.css'}:
+                  text = path.read_text(encoding='utf-8')
+                  text = text.replace("'/assets/", f"'{base}assets/")
+                  text = text.replace('"/assets/', f'"{base}assets/')
+                  path.write_text(text, encoding='utf-8')
+          PY
+
+          npm run build -- --base="$BASE_PATH"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
