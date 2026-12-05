@@ -1,0 +1,61 @@
+name: Deploy ARTSY to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'artsy.part1'
+      - 'artsy.part2'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Reassemble source ZIP
+        run: cat artsy.part1 artsy.part2 > artsy-source.zip
+
+      - name: Extract source
+        run: mkdir app && unzip -q artsy-source.zip -d app
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm install
+
+      - name: Build site
+        working-directory: app
+        run: npm run build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
