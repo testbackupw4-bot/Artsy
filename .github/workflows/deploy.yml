@@ -1,4 +1,4 @@
-name: Deploy ARTSY to GitHub Pages
+name: Deploy updated ARTSY to GitHub Pages
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
     paths:
       - 'artsy.part1'
       - 'artsy.part2'
+      - 'artsy.part3'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
@@ -30,24 +31,21 @@ jobs:
         with:
           node-version: 22
 
-      - name: Reassemble source ZIP from the two uploaded files
+      - name: Reassemble updated source ZIP
         run: |
           test -s artsy.part1
           test -s artsy.part2
-          cat artsy.part1 artsy.part2 > artsy-source.zip
-          unzip -tq artsy-source.zip
+          test -s artsy.part3
+          cat artsy.part1 artsy.part2 artsy.part3 > artsy-update.zip
+          unzip -tq artsy-update.zip
 
-      - name: Extract source
-        run: mkdir app && unzip -q artsy-source.zip -d app
+      - name: Extract updated source
+        run: mkdir app && unzip -q artsy-update.zip -d app
 
-      - name: Install dependencies and build site
+      - name: Install dependencies and build
         working-directory: app
         run: |
-          # Vite 8 requires esbuild 0.27/0.28; the project ZIP specified 0.25.
-          npm pkg set 'devDependencies.esbuild=^0.28.2'
-          npm install
-
-          # GitHub project Pages is served from /<repository-name>/.
+          npm install --no-audit --no-fund
           export BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
           python3 - <<'PY'
           import os
@@ -60,14 +58,19 @@ jobs:
                   text = text.replace("'/assets/", f"'{base}assets/")
                   text = text.replace('"/assets/', f'"{base}assets/')
                   path.write_text(text, encoding='utf-8')
-          PY
 
+          index = Path('index.html')
+          html = index.read_text(encoding='utf-8')
+          if 'rel="icon"' not in html:
+              html = html.replace('</head>', f'  <link rel="icon" href="{base}favicon.ico" />\n  </head>')
+          index.write_text(html, encoding='utf-8')
+          PY
           npm run build -- --base="$BASE_PATH"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: app/build
+          path: app/dist
 
   deploy:
     needs: build
